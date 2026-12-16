@@ -1,8 +1,9 @@
 // Lantern Twins Deluxe — game state, input, markers, hints, scoring.
-// Five scenes, each drawn twice (original + twin with difference switches
+// Six scenes, each drawn twice (original + twin with difference switches
 // on). Click a difference in either panel and it is ringed on both. A
 // magnifier (Z, the Zoom button, or press-and-hold) enlarges either panel,
-// and your best stars and score per scene are saved in localStorage.
+// a streak meter makes combo bonuses visible, and your best stars, score
+// per scene and achievements are saved in localStorage.
 import { SCENES } from './scenes.js';
 import { sfx } from './audio.js';
 
@@ -37,9 +38,19 @@ function loadSave() {
   try {
     const raw = window.localStorage && window.localStorage.getItem(SAVE_KEY);
     const data = raw ? JSON.parse(raw) : null;
-    if (data && typeof data === 'object' && data.best && typeof data.best === 'object') return data;
+    if (data && typeof data === 'object') {
+      // Older saves only carry `best` (five scenes); newer ones add
+      // `achievements`. Sanitise both so a legacy or damaged save can
+      // never crash the game — unknown scene ids are simply ignored.
+      const best = data.best && typeof data.best === 'object' && !Array.isArray(data.best) ? data.best : {};
+      const achievements = {};
+      if (data.achievements && typeof data.achievements === 'object' && !Array.isArray(data.achievements)) {
+        for (const [id, when] of Object.entries(data.achievements)) if (when) achievements[id] = when;
+      }
+      return { best, achievements };
+    }
   } catch (err) { /* private mode, file://, quota — play on without a save */ }
-  return { best: {} };
+  return { best: {}, achievements: {} };
 }
 const save = loadSave();
 function persistSave() {
@@ -67,6 +78,56 @@ function savedTotals() {
     if (b.stars > 0) cleared++;
   }
   return { stars, cleared, maxStars: SCENES.length * 3 };
+}
+
+/* ---------- achievements (localStorage, best-effort) ---------- */
+const ACHIEVEMENTS = [
+  { id: 'first-find', icon: '🐾', name: 'First Find', desc: 'Ring your first difference.' },
+  { id: 'streak-5', icon: '🔥', name: 'On Fire', desc: 'Find 5 differences in a row without a wrong click.' },
+  { id: 'magnifier-find', icon: '🔎', name: 'Sharp Eyes', desc: 'Find a difference through the magnifier.' },
+  { id: 'flawless', icon: '✨', name: 'Flawless', desc: 'Clear a scene with no wrong clicks and no hints.' },
+  { id: 'swift', icon: '⚡', name: 'Swift Paws', desc: 'Clear a scene in under 60 seconds.' },
+  { id: 'master', icon: '🏮', name: 'Master Hunter', desc: 'Clear any scene on Master difficulty (11 differences).' },
+  { id: 'rooftop', icon: '🌧️', name: 'Rain Walker', desc: 'Clear the Rainy Rooftop scene.' },
+  { id: 'grand-tour', icon: '🏆', name: 'Grand Tour', desc: 'Clear all six scenes on the tour.' },
+];
+const achCount = () => ACHIEVEMENTS.filter((a) => save.achievements[a.id]).length;
+let toastQueue = [], toastBusy = false;
+function showToast(title, sub = '') {
+  toastQueue.push([title, sub]);
+  if (toastBusy) return;
+  toastBusy = true;
+  const next = () => {
+    const item = toastQueue.shift();
+    if (!item) { toastBusy = false; return; }
+    const el = $('toast');
+    el.innerHTML = '';
+    el.append(document.createTextNode(item[0]));
+    if (item[1]) { const small = document.createElement('small'); small.textContent = item[1]; el.append(small); }
+    el.classList.add('show');
+    setTimeout(() => { el.classList.remove('show'); setTimeout(next, 320); }, 3000);
+  };
+  next();
+}
+function renderAchievements() {
+  $('achBtn').innerHTML = `🏅 Achievements <b>${achCount()}/${ACHIEVEMENTS.length}</b>`;
+  $('achPanel').innerHTML = `<div class="achGrid"><h2>🏅 Achievements — ${achCount()} of ${ACHIEVEMENTS.length} unlocked (saved on this device)</h2>` +
+    ACHIEVEMENTS.map((a) => {
+      const got = !!save.achievements[a.id];
+      return `<div class="ach ${got ? 'got' : ''}"><div class="ico">${got ? a.icon : '🔒'}</div>` +
+        `<div><b>${a.name}${got ? ' ✔' : ''}</b><span>${a.desc}</span></div></div>`;
+    }).join('') + '</div>';
+}
+function unlock(id) {
+  if (save.achievements[id]) return false;
+  const ach = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!ach) return false;
+  save.achievements[id] = Date.now();
+  persistSave();
+  try { sfx.achievement(); } catch (err) { /* audio is a bonus too */ }
+  showToast(`🏅 Achievement unlocked: ${ach.icon} ${ach.name}`, ach.desc);
+  renderAchievements();
+  return true;
 }
 
 const game = {
@@ -111,7 +172,10 @@ function syncHud() {
     : `🔍 <b>${remain}</b> difference${remain === 1 ? '' : 's'} remain`;
   $('foundPill').innerHTML = `Found <b>${found} / ${total}</b>`;
   $('scorePill').innerHTML = `Score <b>${game.score}</b>`;
-  $('streakPill').innerHTML = `Streak <b>×${game.streak}</b>`;
+  const pips = '●'.repeat(Math.min(game.streak, 5)) + '○'.repeat(Math.max(0, 5 - game.streak));
+  const nextPts = 100 + Math.min(game.streak, 6) * 15;
+  $('streakPill').innerHTML = `${game.streak >= 3 ? '🔥 ' : ''}Streak <b>×${game.streak}</b> ` +
+    `<span class="pips">${pips}</span>${game.streak ? ` next find +${nextPts}` : ''}`;
   $('streakPill').classList.toggle('hot', game.streak >= 3);
   $('hintBtn').textContent = `💡 Hint (${game.hintsLeft})`;
   $('hintBtn').disabled = game.hintsLeft <= 0 || game.finished;
@@ -128,6 +192,7 @@ function syncHud() {
     const stars = best ? ' ' + '★'.repeat(best) : '';
     return `<span class="dot ${cls}">${s.emoji} ${i + 1}. ${s.name}${stars}</span>`;
   }).join('');
+  renderAchievements();
 }
 function setMessage(t) { $('message').textContent = t; }
 
@@ -144,15 +209,20 @@ function guess(x, y) {
     .filter((d) => !game.found.has(d.id) && Math.hypot(x - d.x, y - d.y) <= Math.max(d.r, 30))
     .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))[0];
   if (hit) {
+    const viaMagnifier = game.zoom.on || game.zoom.hold;
     game.found.add(hit.id);
     game.streak++; game.bestStreak = Math.max(game.bestStreak, game.streak);
+    unlock('first-find');
+    if (game.streak >= 5) unlock('streak-5');
+    if (viaMagnifier) unlock('magnifier-find');
     const pts = 100 + Math.min(game.streak - 1, 6) * 15;
     game.score += pts; game.levelScore += pts;
     if (game.hintId === hit.id) game.hintId = null;
     burst(hit.x, hit.y);
     sfx.found(game.streak);
     const remain = game.active.length - game.found.size;
-    setMessage(remain === 0 ? `✔ ${hit.label}! That was the last one!` : `✔ ${hit.label}! +${pts} · ${remain} to go`);
+    const combo = game.streak >= 3 ? ` · 🔥×${game.streak} combo` : '';
+    setMessage(remain === 0 ? `✔ ${hit.label}! That was the last one!${combo}` : `✔ ${hit.label}! +${pts} · ${remain} to go${combo}`);
     syncHud();
     if (remain === 0) completeLevel();
   } else {
@@ -188,6 +258,11 @@ function completeLevel() {
   const stars = game.wrong + game.hintsUsed * 2 <= 1 && t < 150 ? 3 : game.wrong + game.hintsUsed * 2 <= 5 ? 2 : 1;
   game.stars[game.level] = Math.max(game.stars[game.level], stars);
   const best = recordBest(scene().id, stars, game.levelScore);
+  if (game.wrong === 0 && game.hintsUsed === 0) unlock('flawless');
+  if (t < 60) unlock('swift');
+  if ($('diffSelect').value === 'master') unlock('master');
+  if (scene().id === 'rooftop') unlock('rooftop');
+  if (savedTotals().cleared >= SCENES.length) unlock('grand-tour');
   sfx.win();
   syncHud();
   const last = game.level === SCENES.length - 1;
@@ -195,9 +270,9 @@ function completeLevel() {
   showOverlay({
     stars,
     title: last ? '🏆 Grand tour complete!' : `${scene().name} complete!`,
-    line: last ? 'Every twin in all five scenes has been caught.' : `All ${game.active.length} differences found.`,
+    line: last ? 'Every twin in all six scenes has been caught.' : `All ${game.active.length} differences found.`,
     stats: `Time ${fmtTime(t)} · time bonus +${timeBonus} · wrong clicks ${game.wrong} · hints ${game.hintsUsed}` +
-      ` · saved best here ★${best.stars} · ${best.score}` +
+      ` · saved best here ★${best.stars} · ${best.score} · 🏅 ${achCount()}/${ACHIEVEMENTS.length} achievements` +
       (last ? ` · total score ${game.score} · best streak ×${game.bestStreak} · ${game.stars.reduce((a, b) => a + b, 0)} / ${SCENES.length * 3} ★` : ` · score ${game.score}`),
     btn: last ? '↺ Play the tour again' : `Next: ${SCENES[game.level + 1].name} →`,
     alt: last ? null : 'Replay scene',
@@ -233,12 +308,12 @@ function showStart() {
   showOverlay({
     stars: 0, center: true, scenes: true,
     title: 'Lantern Twins Deluxe',
-    line: 'Five scenes, two pictures each — one of them is lying.',
+    line: 'Six scenes, two pictures each — one of them is lying.',
     stats: `Spot ${difficulty().count} differences per scene (${difficulty().label}). Click either picture; ` +
       'found differences are ringed on both. Press Z (or press and hold) for the magnifier. ' +
-      'Streaks earn bonus points, wrong clicks and hints cost a few. ' +
-      'Keyboard: arrows/WASD + Enter, H for a hint.' +
-      (totals.stars ? ` Saved progress: ★${totals.stars}/${totals.maxStars}, ${totals.cleared}/${SCENES.length} scenes cleared.` : ''),
+      'Streaks earn bonus points, wrong clicks and hints cost a few, and 8 achievements ' +
+      'reward sharp eyes. Keyboard: arrows/WASD + Enter, H for a hint.' +
+      (totals.stars || achCount() ? ` Saved progress: ★${totals.stars}/${totals.maxStars}, ${totals.cleared}/${SCENES.length} scenes cleared, 🏅 ${achCount()}/${ACHIEVEMENTS.length} achievements.` : ''),
     btn: '▶ Start hunting',
     alt: null,
     onBtn: () => { game.started = true; sfx.click(); startLevel(0, false); },
@@ -396,6 +471,13 @@ for (const canvas of [left, right]) {
   });
 }
 $('zoomBtn').addEventListener('click', () => { sfx.click(); setZoom(!game.zoom.on); });
+$('achBtn').addEventListener('click', () => {
+  sfx.click();
+  const panel = $('achPanel');
+  const open = panel.classList.toggle('show');
+  $('achBtn').setAttribute('aria-expanded', String(open));
+  renderAchievements();
+});
 $('hintBtn').addEventListener('click', useHint);
 $('restartBtn').addEventListener('click', () => { if (game.started) { sfx.click(); startLevel(game.level); } });
 $('muteBtn').addEventListener('click', () => { $('muteBtn').textContent = sfx.toggleMute() ? '🔇' : '🔊'; });
@@ -444,32 +526,48 @@ function preFind(n) {
   syncHud();
 }
 game.started = true;
-if (shot === 'cover' || shot === 'market') {
-  startLevel(4, false); game.stars = [3, 3, 2, 3, 0];
+if (shot === 'cover' || shot === 'rooftop') {
+  // Rainy Rooftop cover: five ringed, streak meter on fire, achievement toast.
+  save.achievements = { 'first-find': 1, 'streak-5': 1, 'magnifier-find': 1, flawless: 1 };
+  save.best = { harbor: { stars: 3, score: 1180 }, bookshop: { stars: 3, score: 1125 }, snow: { stars: 2, score: 940 }, aqua: { stars: 3, score: 1210 }, market: { stars: 3, score: 1195 } };
+  startLevel(5, false); game.stars = [3, 3, 2, 3, 3, 0];
+  preFind(5); game.elapsedBefore = 41; syncHud();
+  showToast('🏅 Achievement unlocked: 🔥 On Fire', 'Find 5 differences in a row without a wrong click.');
+  setMessage('✔ Five ringed on both pictures — 4 sneaky rooftop differences remain! · 🔥×5 combo');
+} else if (shot === 'market') {
+  startLevel(4, false); game.stars = [3, 3, 2, 3, 0, 0];
   preFind(3); game.elapsedBefore = 41; syncHud();
   setMessage('✔ Three ringed on both pictures — 6 sneaky night-market differences remain!');
 } else if (shot === 'harbor') {
   startLevel(0, false); preFind(3); game.elapsedBefore = 38;
   setMessage('✔ Three ringed on both pictures — 6 sneaky differences remain!');
 } else if (shot === 'play') {
-  startLevel(1, false); game.stars = [3, 0, 0, 0, 0];
+  startLevel(1, false); game.stars = [3, 0, 0, 0, 0, 0];
   preFind(3); game.elapsedBefore = 54; syncHud();
   setMessage('✔ Three found in the bookshop — 6 differences remain!');
 } else if (shot === 'zoom') {
-  startLevel(3, false); game.stars = [3, 3, 2, 0, 0];
+  startLevel(3, false); game.stars = [3, 3, 2, 0, 0, 0];
   preFind(3); game.elapsedBefore = 63;
   game.zoom = { on: true, hold: false, panel: 'right', x: 368, y: 286, seen: true };
   syncHud();
   setMessage('🔎 Magnifier on the twin — 6 differences remain, press Z to put it away.');
 } else if (shot === 'hint') {
-  startLevel(2, false); game.stars = [3, 2, 0, 0, 0];
+  startLevel(2, false); game.stars = [3, 2, 0, 0, 0, 0];
   preFind(2); game.elapsedBefore = 47;
   const target = game.active[4];
   game.hintId = target.id; game.hintUntil = Date.now() + 60000;
   game.hintsLeft--; game.hintsUsed = 1; syncHud();
   setMessage('💡 The pulsing lantern ring hides a difference…');
+} else if (shot === 'achievements') {
+  save.achievements = { 'first-find': 1, 'streak-5': 1, 'magnifier-find': 1, flawless: 1, swift: 1 };
+  save.best = { harbor: { stars: 3, score: 1180 }, bookshop: { stars: 3, score: 1125 }, snow: { stars: 2, score: 940 }, aqua: { stars: 3, score: 1210 }, market: { stars: 3, score: 1195 } };
+  startLevel(5, false); game.stars = [3, 3, 2, 3, 3, 0];
+  preFind(3); game.elapsedBefore = 35; syncHud();
+  $('achPanel').classList.add('show');
+  $('achBtn').setAttribute('aria-expanded', 'true');
+  setMessage('🏅 Five achievements unlocked — three still hiding in the rain.');
 } else if (shot === 'win') {
-  startLevel(4, false); game.stars = [3, 3, 2, 3, 0];
+  startLevel(5, false); game.stars = [3, 3, 2, 3, 3, 0];
   preFind(game.active.length - 1); game.elapsedBefore = 96;
   const last = game.active[game.active.length - 1];
   game.found.add(last.id); game.streak++; game.bestStreak = game.streak; game.score += 115;
@@ -488,10 +586,11 @@ window.LanternTwinsDeluxe = {
     level: game.level, scene: scene().name, started: game.started, finished: game.finished,
     active: game.active.map((d) => ({ id: d.id, x: d.x, y: d.y, r: d.r })),
     found: [...game.found], remaining: game.active.length - game.found.size,
-    score: game.score, hintsLeft: game.hintsLeft,
+    score: game.score, hintsLeft: game.hintsLeft, streak: game.streak, wrong: game.wrong,
     scenes: SCENES.map((s) => ({ id: s.id, name: s.name, pool: s.diffs.length })),
     zoom: { ...game.zoom, active: zoomActive() },
     best: Object.fromEntries(SCENES.map((s) => [s.id, bestFor(s.id)])),
+    achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, unlocked: !!save.achievements[a.id] })),
     saved: savedTotals(),
   }),
 };

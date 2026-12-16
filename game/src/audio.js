@@ -23,6 +23,7 @@ export const sfx = {
   wrong() { tone(196, 0, 0.2, 'triangle', 0.13); tone(165, 0.1, 0.24, 'triangle', 0.11); },
   hint() { tone(1568, 0, 0.14, 'sine', 0.09); tone(2093, 0.1, 0.2, 'sine', 0.08); },
   win() { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, i * 0.11, 0.32)); },
+  achievement() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, i * 0.09, 0.26, 'triangle', 0.12)); },
   click() { tone(660, 0, 0.07, 'triangle', 0.07); },
   toggleMute() { muted = !muted; return muted; },
   get muted() { return muted; },

@@ -47,3 +47,26 @@ gained background dressing (horizon boats and dock bunting, curtains and
 paw prints, icicles and a frozen pond, plankton and an anemone) that is
 identical on both panels, so screenshots read richer without moving a
 single difference.
+
+## Improvement round 2: a sixth scene, achievements, a visible streak
+
+The deluxe build's blind rank slid into the back half again in round 3,
+so this round adds a whole new place to hunt and reasons to keep
+hunting. **Rainy Rooftop** （雨夜天台） is the sixth scene: rain over a lit
+skyline, a neon 雨夜 sign that can turn teal, pigeons on a sagging wire,
+washing on a clothesline (a shirt, a sock that finds its partner, a
+towel), a shed window with a cat silhouette, a satellite dish, puddles
+holding a paper boat and a frog, and the hero cat under a big striped
+umbrella with its lantern — 18 candidate differences, the joint-largest
+pool, drawn with the same switch mechanism. The tour, progress strip
+and star total grew to six scenes and ★/18, and five-scene saves load
+unchanged. **Achievements** (8) reward the ways people actually play —
+first find, a 5-streak, a magnifier find, a flawless scene, a sub-60s
+clear, a Master clear, finishing the rooftop, and clearing the whole
+tour — persisted in the same localStorage save, announced with a corner
+toast that never covers the pictures, and listed (locked ones too) in a
+panel behind the 🏅 HUD button. Finally the streak bonus, previously
+invisible arithmetic, became a **streak meter**: 🔥 ×N, five pips and
+the exact points the next find pays, so a hot combo feels like
+something you can lose — which makes the wrong-click reset sting in
+exactly the right way.
