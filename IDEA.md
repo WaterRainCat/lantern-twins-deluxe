@@ -17,3 +17,9 @@ Deluxe is the default difficulty (9 differences) because it sits between a
 quick Classic warm-up and a Master hunt; the four-scene progress strip
 keeps the whole tour visible, so a player always knows how many scenes —
 and how many stars — are still ahead.
+
+The hint penalty and the streak bonus are tuned against each other: a hint
+costs points and breaks the streak, so spamming hints is never free, while
+a clean run of consecutive finds pays back more than one hint costs. That
+keeps hints as a rescue for a genuinely stuck player rather than the
+optimal strategy, and rewards careful scanning over guessing.
