@@ -1,4 +1,4 @@
-// Lantern Twins Deluxe — four hand-drawn canvas scenes.
+// Lantern Twins Deluxe — five hand-drawn canvas scenes.
 // Each scene is drawn twice: once plain, once with a set of difference
 // switches on. Every candidate difference knows where it lives, so the
 // game can ring it on both panels the moment it is found. No images,
@@ -141,6 +141,12 @@ function drawHarbor(c, D) {
   poly(c, [[0, 348], [90, 300], [190, 348]], '#33506e'); poly(c, [[380, 348], [480, 306], [560, 348]], '#2c4763');
   c.fillStyle = 'rgba(255,220,150,.5)';
   for (let i = 0; i < 26; i++) { const x = (i * 83) % 540 + 10, y = 356 + ((i * 47) % 92); rr(c, x, y, 16 + (i % 3) * 8, 3, 2, 'rgba(255,220,150,.45)'); }
+  // distant fishing boats on the horizon (background detail, both panels)
+  for (const [bx, by, bs] of [[226, 340, 0.55], [452, 336, 0.7], [520, 344, 0.45]]) {
+    poly(c, [[bx - 20 * bs, by], [bx + 20 * bs, by], [bx + 12 * bs, by + 8 * bs], [bx - 12 * bs, by + 8 * bs]], '#2c4763');
+    tri(c, bx, by - 26 * bs, bx, by - 2 * bs, bx + 15 * bs, by - 2 * bs, 'rgba(255,244,220,.85)');
+    line(c, [[bx, by - 28 * bs], [bx, by]], '#2c4763', 2);
+  }
   // lighthouse rock + tower
   poly(c, [[18, 392], [58, 338], [128, 338], [158, 392]], '#4a4a63');
   poly(c, [[58, 392], [78, 196], [112, 196], [128, 392]], '#f3ead8');
@@ -216,6 +222,23 @@ function drawHarbor(c, D) {
   line(c, [[252, 424], [252, 442]], '#3a2a22', 2.6);
   cat(c, 310, 452, 1.08, '#f2a65a', { scarf: D.has('scarf') ? '#2e8b9a' : '#c93b54', hat: '#37415e', hatBand: '#f2c14e' });
   star(c, 180, 516, 11, '#f28c6a'); circ(c, 180, 516, 3, '#ffd9b8');
+  // barrels, bunting and shells dressing the dock (background detail)
+  for (const bx of [186, 214]) {
+    rr(c, bx, 500, 24, 34, 7, '#8a5f3c');
+    line(c, [[bx, 510], [bx + 24, 510]], '#5d3a26', 3); line(c, [[bx, 524], [bx + 24, 524]], '#5d3a26', 3);
+    ell(c, bx + 12, 500, 12, 4, '#a9713f');
+  }
+  c.strokeStyle = 'rgba(255,230,190,.75)'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(36, 466); c.quadraticCurveTo(116, 492, 196, 466); c.stroke();
+  const dockFlags = ['#e2603a', '#e8b64c', '#2e8b9a', '#e56b8a', '#3fae6a'];
+  for (let i = 0; i < 5; i++) {
+    const t = 0.1 + i * 0.2, fx = 36 + 160 * t, fy = 466 + 24 * Math.sin(t * Math.PI);
+    tri(c, fx - 8, fy, fx + 8, fy, fx, fy + 16, dockFlags[i]);
+  }
+  for (const [sx, sy] of [[392, 524], [420, 540], [66, 540]]) {
+    c.fillStyle = '#f7c8d8'; c.beginPath(); c.arc(sx, sy, 9, Math.PI, TAU); c.closePath(); c.fill();
+    line(c, [[sx, sy], [sx, sy - 8]], '#e58bb0', 1.8);
+  }
 }
 
 /* ---------------- Scene 2 · Cozy Bookshop ---------------- */
@@ -233,6 +256,17 @@ function drawBookshop(c, D) {
   poly(c, [[46, 284], [90, 232], [128, 262], [160, 238], [174, 284]], '#1f2c4c');
   line(c, [[110, 68], [110, 284]], '#8a6a4a', 6); line(c, [[46, 178], [174, 178]], '#8a6a4a', 6);
   rr(c, 28, 288, 164, 12, 4, '#7d5636');
+  // curtains tied back at the window (background detail)
+  poly(c, [[36, 66], [66, 66], [52, 200], [36, 250]], 'rgba(160,60,80,.88)');
+  poly(c, [[184, 66], [154, 66], [168, 200], [184, 250]], 'rgba(160,60,80,.88)');
+  circ(c, 50, 202, 6, '#e8b64c'); circ(c, 170, 202, 6, '#e8b64c');
+  // a garland of paper stars over the shelves (background detail)
+  c.strokeStyle = 'rgba(255,230,190,.65)'; c.lineWidth = 1.8;
+  c.beginPath(); c.moveTo(356, 40); c.quadraticCurveTo(446, 66, 536, 40); c.stroke();
+  for (let i = 0; i < 5; i++) {
+    const t = 0.1 + i * 0.2, gx = 356 + 180 * t, gy = 40 + 24 * Math.sin(t * Math.PI);
+    star(c, gx, gy + 9, 7, i % 2 ? '#f2c14e' : '#f28bb4');
+  }
   // plant on sill
   poly(c, [[66, 288], [94, 288], [88, 262], [72, 262]], '#c9603c');
   for (const [dx, dy, r] of [[-14, -22, -0.7], [0, -30, 0], [14, -22, 0.7], [-7, -34, -0.3], [8, -34, 0.3]])
@@ -330,6 +364,16 @@ function drawBookshop(c, D) {
   ell(c, 330, 506, 30, 15, '#f2a65a'); circ(c, 356, 498, 15, '#f2a65a');
   tri(c, 346, 488, 348, 476, 354, 486, '#f2a65a'); tri(c, 364, 488, 366, 476, 358, 486, '#f2a65a');
   line(c, [[348, 498], [354, 498]], '#3a2a22', 2.2); line(c, [[360, 498], [366, 498]], '#3a2a22', 2.2);
+  // paw prints wandering across the floorboards (background detail)
+  for (const [px, py, pr] of [[52, 512, 0.4], [84, 528, -0.3], [116, 514, 0.4], [452, 530, -0.3], [484, 516, 0.4]]) {
+    ell(c, px, py, 6, 4.6, 'rgba(255,220,190,.34)', pr);
+    for (const dx of [-6, 0, 6]) circ(c, px + dx, py - 7, 2.2, 'rgba(255,220,190,.34)');
+  }
+  // little framed prints on the wall by the clock (background detail)
+  rr(c, 196, 300, 34, 42, 4, '#7d5636'); rr(c, 200, 304, 26, 34, 3, '#33456e');
+  circ(c, 213, 318, 7, '#f4ecd2'); star(c, 213, 332, 5, '#ffe9a8');
+  rr(c, 300, 306, 30, 36, 4, '#7d5636'); rr(c, 304, 310, 22, 28, 3, '#5d3f4a');
+  fish(c, 315, 324, 0.62, '#7fd8f2');
   c.fillStyle = '#cfc6f2'; c.font = 'bold 17px Trebuchet MS, sans-serif';
   c.fillText('z', 378, 484); c.font = 'bold 13px Trebuchet MS, sans-serif'; c.fillText('z', 390, 472);
 }
@@ -361,6 +405,10 @@ function drawSnow(c, D) {
   // pines
   pine(c, 44, 400, 1.25, '#1f4d4a', true); pine(c, 104, 416, 0.95, '#27635c', !D.has('pinesnow'));
   pine(c, 512, 412, 1.15, '#1f4d4a', true); pine(c, 462, 392, 0.8, '#27635c', true);
+  // a low fence marching through the drifts (background detail)
+  for (const fx of [8, 140, 404, 532]) rr(c, fx, 420, 8, 42, 3, '#6b4630');
+  line(c, [[4, 434], [150, 434]], '#7d5636', 5); line(c, [[4, 450], [150, 450]], '#7d5636', 5);
+  line(c, [[400, 434], [548, 434]], '#7d5636', 5); line(c, [[400, 450], [548, 450]], '#7d5636', 5);
   // owl on branch
   line(c, [[452, 300], [520, 286]], '#4a3524', 7);
   ell(c, 492, 272, 17, 21, '#8a6a4a'); ell(c, 492, 280, 11, 13, '#e8d8b8');
@@ -424,6 +472,17 @@ function drawSnow(c, D) {
   // footprints
   ell(c, 380, 516, 9, 5, 'rgba(140,170,210,.65)', 0.4); ell(c, 404, 528, 9, 5, 'rgba(140,170,210,.65)', 0.4);
   if (D.has('prints')) { ell(c, 430, 516, 9, 5, 'rgba(140,170,210,.65)', 0.4); ell(c, 454, 528, 9, 5, 'rgba(140,170,210,.65)', 0.4); }
+  // icicles under the cabin eaves (background detail)
+  for (let i = 0; i < 9; i++) {
+    const ix = 172 + i * 26, il = 12 + (i % 3) * 7;
+    tri(c, ix, 338, ix + 7, 338, ix + 3.5, 338 + il, 'rgba(210,235,255,.92)');
+  }
+  // a stack of snowballs ready for trouble (background detail)
+  circ(c, 386, 496, 15, '#f7fbff'); circ(c, 414, 500, 12, '#f7fbff'); circ(c, 400, 478, 11, '#f7fbff');
+  // a frozen pond catching the aurora (background detail)
+  ell(c, 478, 522, 66, 20, '#a8cdea'); ell(c, 478, 520, 54, 15, '#c4e2f7');
+  line(c, [[440, 518], [486, 524]], 'rgba(255,255,255,.8)', 2.4);
+  line(c, [[470, 512], [512, 518]], 'rgba(120,230,190,.55)', 3);
   // falling snow
   for (let i = 0; i < 38; i++) circ(c, (i * 71 + 30) % 552, (i * 43 + 18) % 540, i % 4 ? 2 : 3.2, 'rgba(255,255,255,.85)');
 }
@@ -434,6 +493,11 @@ function drawAqua(c, D) {
   c.fillRect(0, 0, 560, 560);
   // light rays
   for (const x of [70, 210, 360, 490]) poly(c, [[x, 0], [x + 54, 0], [x + 108, 420], [x + 26, 420]], 'rgba(200,240,255,.10)');
+  // far-off fish silhouettes and drifting plankton (background detail)
+  for (const [fx, fy, fs] of [[70, 210, 0.8], [492, 300, 0.7], [420, 170, 0.55], [120, 60, 0.6]])
+    fish(c, fx, fy, fs, 'rgba(16,70,100,.45)', fx > 280 ? -1 : 1);
+  for (let i = 0; i < 34; i++)
+    circ(c, (i * 83 + 24) % 544, (i * 61 + 30) % 440, i % 4 ? 1.6 : 2.6, 'rgba(210,245,255,.4)');
   // sandy floor
   c.fillStyle = grad(c, 0, 470, 0, 560, [[0, '#e8d29a'], [1, '#c9a86a']]);
   c.beginPath(); c.moveTo(0, 492); c.quadraticCurveTo(150, 462, 300, 486); c.quadraticCurveTo(450, 508, 560, 482); c.lineTo(560, 560); c.lineTo(0, 560); c.closePath(); c.fill();
@@ -547,6 +611,188 @@ function drawAqua(c, D) {
   circ(c, 143, 514, 3, '#2c211c'); circ(c, 157, 514, 3, '#2c211c');
   for (const m of [-1, 1]) for (let i = 0; i < 3; i++)
     line(c, [[150 + m * 18, 524 + i * 4], [150 + m * (34 + i * 4), 532 + i * 5]], '#c9503c', 3.6);
+  // anemone, pebbles and a message bottle on the sand (background detail)
+  for (let i = 0; i < 9; i++) {
+    const a = -Math.PI / 2 + (i - 4) * 0.32;
+    line(c, [[196, 500], [196 + Math.cos(a) * 20, 500 + Math.sin(a) * 20]], '#c97fe8', 4.4);
+    circ(c, 196 + Math.cos(a) * 20, 500 + Math.sin(a) * 20, 3.4, '#e8b8f7');
+  }
+  for (const [px, py, pr] of [[96, 544, 10], [330, 548, 8], [470, 546, 11], [40, 520, 7]])
+    ell(c, px, py, pr, pr * 0.55, '#b8a888');
+  rr(c, 496, 478, 44, 17, 8, 'rgba(90,180,150,.75)');
+  rr(c, 534, 482, 14, 9, 3, 'rgba(90,180,150,.75)');
+  rr(c, 504, 483, 26, 7, 3, 'rgba(255,246,227,.85)');
+}
+
+/* ---------------- Scene 5 · Night Market ---------------- */
+function drawMarket(c, D) {
+  c.fillStyle = grad(c, 0, 0, 0, 560, [[0, '#171036'], [0.5, '#3a2358'], [0.74, '#6e3358'], [0.78, '#2c2145'], [1, '#1d1736']]);
+  c.fillRect(0, 0, 560, 560);
+  for (let i = 0; i < 52; i++) circ(c, (i * 89 + 14) % 548, (i * 47 + 8) % 190, i % 5 ? 1.5 : 2.4, 'rgba(255,244,210,.85)');
+  // moon that becomes a star
+  if (D.has('moonstar')) { star(c, 74, 74, 24, '#ffe9a8'); star(c, 104, 104, 9, '#fff3c8'); }
+  else {
+    circ(c, 74, 74, 27, '#f7efda'); circ(c, 61, 64, 23, '#241845');
+    circ(c, 86, 88, 4, '#e3d5b4'); star(c, 112, 52, 7, '#ffe9a8');
+  }
+  // rooftops with lit windows behind the stalls
+  for (const [bx, bw, bh] of [[0, 120, 150], [128, 104, 118], [330, 112, 136], [448, 112, 158]]) {
+    rr(c, bx, 330 - bh, bw, bh + 110, 4, '#241a44');
+    tri(c, bx - 6, 332 - bh, bx + bw + 6, 332 - bh, bx + bw / 2, 296 - bh, '#1a1236');
+    for (let wy = 348 - bh; wy < 318; wy += 34)
+      for (let wx = bx + 16; wx < bx + bw - 12; wx += 32)
+        if ((wx * 7 + wy * 3) % 5) rr(c, wx, wy, 14, 18, 2, 'rgba(255,205,110,.75)');
+  }
+  // string lights sagging over the street; one bulb can turn cream
+  const bulbs = [[20, 42], [64, 58], [108, 66], [152, 66], [196, 58], [240, 44],
+    [320, 44], [364, 58], [408, 66], [452, 66], [496, 58], [540, 42]];
+  c.strokeStyle = 'rgba(20,12,30,.85)'; c.lineWidth = 2.4;
+  c.beginPath(); c.moveTo(0, 34); c.quadraticCurveTo(140, 84, 280, 36); c.stroke();
+  c.beginPath(); c.moveTo(280, 36); c.quadraticCurveTo(420, 84, 560, 34); c.stroke();
+  const bulbCols = ['#ff8a5c', '#ffd873', '#f28bb4', '#7fd8f2', '#a8e88a', '#ffb36b'];
+  bulbs.forEach(([bx, by], i) => {
+    const col = bx === 196 && D.has('stringbulb') ? '#f4ecd2' : bulbCols[i % bulbCols.length];
+    const g = c.createRadialGradient(bx, by + 8, 1, bx, by + 8, 17);
+    g.addColorStop(0, 'rgba(255,214,130,.55)'); g.addColorStop(1, 'rgba(255,214,130,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(bx, by + 8, 17, 0, TAU); c.fill();
+    line(c, [[bx, by], [bx, by + 5]], '#1a1236', 2.4);
+    circ(c, bx, by + 10, 5.6, col); circ(c, bx - 1.8, by + 8, 1.7, 'rgba(255,255,255,.9)');
+  });
+  // fireflies drifting by the noodle stall; the twin gets a whole extra swarm
+  for (const [fx, fy] of [[36, 150], [128, 128], [430, 140], [520, 176]])
+    circ(c, fx, fy, 2.6, 'rgba(255,240,160,.9)');
+  if (D.has('fireflies'))
+    for (const [fx, fy] of [[138, 140], [156, 152], [146, 164], [164, 138], [132, 158]])
+      circ(c, fx, fy, 3.4, '#fff0a0');
+  // the great lantern over the middle stall; it can swap red for teal
+  line(c, [[280, 36], [280, 72]], '#1a1236', 3);
+  lantern(c, 280, 108, 1.55, D.has('biglantern') ? '#2e9e9a' : '#e2483a');
+  // a cat balloon that only the twin brought along
+  if (D.has('balloon')) {
+    line(c, [[502, 148], [486, 196]], 'rgba(255,240,210,.8)', 1.8);
+    circ(c, 502, 118, 27, '#f28bb4');
+    tri(c, 484, 100, 488, 80, 498, 96, '#f28bb4'); tri(c, 520, 100, 516, 80, 506, 96, '#f28bb4');
+    circ(c, 493, 114, 3, '#3a1d2e'); circ(c, 511, 114, 3, '#3a1d2e');
+    tri(c, 499, 122, 505, 122, 502, 126, '#c93b54');
+    ell(c, 486, 124, 6, 4, 'rgba(255,255,255,.55)'); ell(c, 518, 124, 6, 4, 'rgba(255,255,255,.55)');
+  }
+  // stall frames: posts, counters, scalloped awnings
+  const stall = (cx, awnA, awnB) => {
+    rr(c, cx - 76, 224, 9, 206, 3, '#5d3a26'); rr(c, cx + 67, 224, 9, 206, 3, '#5d3a26');
+    rr(c, cx - 82, 352, 164, 78, 6, '#7a4a30');
+    rr(c, cx - 88, 342, 176, 16, 5, '#96653a');
+    for (let i = 0; i < 6; i++) line(c, [[cx - 70 + i * 28, 366], [cx - 70 + i * 28, 424]], 'rgba(50,28,16,.4)', 3);
+    for (let i = 0; i < 8; i++) {
+      const ax = cx - 88 + i * 22;
+      poly(c, [[ax, 196], [ax + 22, 196], [ax + 26, 232], [ax - 4, 232]], i % 2 ? awnB : awnA);
+      ell(c, ax + 11, 232, 11, 7, i % 2 ? awnB : awnA);
+    }
+    rr(c, cx - 90, 188, 180, 12, 5, '#5d3a26');
+  };
+  stall(96, D.has('awning') ? '#2e8b9a' : '#c93b54', '#f7e8c8');
+  stall(280, '#e07b39', '#f7e8c8');
+  stall(464, '#3f7d5a', '#f7e8c8');
+  // middle stall banner: a moon sign that can become a star sign
+  rr(c, 226, 152, 108, 40, 8, '#8a2f3e'); rr(c, 232, 158, 96, 28, 6, '#a83a4a');
+  if (D.has('banner')) star(c, 256, 172, 11, '#ffd873');
+  else { circ(c, 256, 172, 10, '#ffd873'); circ(c, 251, 168, 8.4, '#a83a4a'); }
+  c.fillStyle = '#ffe9b8'; c.font = 'bold 21px "Trebuchet MS", sans-serif';
+  c.fillText('夜市', 274, 180);
+  // noodle stall: steaming pot, bowl, vendor cat
+  cat(c, 140, 306, 0.58, '#8a8aa8', { hat: '#c93b54', hatBand: '#fff3e0' });
+  rr(c, 52, 300, 66, 40, 8, '#5a6a80'); ell(c, 85, 300, 33, 9, '#7d8aa0'); ell(c, 85, 299, 27, 7, '#f2c14e');
+  line(c, [[66, 298], [58, 276]], '#8a6a4a', 3.4); line(c, [[104, 298], [116, 278]], '#8a6a4a', 3.4);
+  if (!D.has('steam')) {
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 3.4; c.lineCap = 'round';
+    for (const dx of [-16, 0, 16]) {
+      c.beginPath(); c.moveTo(85 + dx, 288);
+      c.quadraticCurveTo(77 + dx, 272, 87 + dx, 258); c.stroke();
+    }
+  }
+  poly(c, [[64, 332], [128, 332], [114, 354], [78, 354]], '#2e8b9a');
+  ell(c, 96, 332, 32, 8, '#f7e8c8'); ell(c, 96, 331, 25, 6, '#f2c14e');
+  if (D.has('egg')) { ell(c, 96, 326, 11, 8, '#fff8ee'); circ(c, 96, 326, 4.6, '#f28c28'); }
+  for (const sx of [40, 150]) { rr(c, sx, 404, 30, 10, 4, '#96653a'); rr(c, sx + 4, 414, 6, 22, 2, '#5d3a26'); rr(c, sx + 20, 414, 6, 22, 2, '#5d3a26'); }
+  // lantern stall: a row of hanging lanterns, one of which can vanish
+  cat(c, 280, 322, 0.56, '#f2a65a', { bow: '#e56b8a' });
+  lantern(c, 224, 262, 0.92, '#e2603a');
+  lantern(c, 280, 252, 1.0, '#f2c14e');
+  if (!D.has('lanternrow')) lantern(c, 336, 262, 0.92, '#e56b8a');
+  else line(c, [[336, 232], [336, 248]], '#3a2a22', 2.2);
+  for (const [lx, lc] of [[238, '#7fd8f2'], [322, '#a8e88a']]) lantern(c, lx, 318, 0.66, lc);
+  rr(c, 214, 380, 44, 30, 4, '#a9713f'); rr(c, 302, 380, 44, 30, 4, '#96653a');
+  // toy-and-fruit stall: windmill, skewer grill, fruit crate
+  line(c, [[470, 292], [470, 254]], '#8a6a4a', 4);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + 0.5;
+    tri(c, 470, 254, 470 + Math.cos(a) * 30, 254 + Math.sin(a) * 30,
+      470 + Math.cos(a + 0.62) * 30, 254 + Math.sin(a + 0.62) * 30,
+      D.has('windmill') ? '#7fd8f2' : (i % 2 ? '#f2c14e' : '#e56b8a'));
+  }
+  circ(c, 470, 254, 6, '#8a2f3e');
+  cat(c, 514, 312, 0.56, '#5a5a72', { scarf: '#3fae6a' });
+  rr(c, 368, 326, 62, 26, 5, '#4a4a5e');
+  const skewers = D.has('skewer') ? 5 : 3;
+  for (let i = 0; i < skewers; i++) {
+    const sx = 378 + i * 12;
+    line(c, [[sx, 348], [sx + 6, 306]], '#d9b878', 2.6);
+    circ(c, sx + 4, 318, 6, '#c9603c'); circ(c, sx + 5, 308, 5.4, '#e8a13c');
+  }
+  rr(c, 434, 332, 66, 34, 4, '#a9713f');
+  line(c, [[434, 348], [500, 348]], '#7d5028', 3);
+  const fruitCol = D.has('fruit') ? '#d93b3b' : '#f28c28';
+  for (const [fx, fy] of [[448, 330], [467, 324], [486, 330], [457, 338], [477, 338]]) {
+    circ(c, fx, fy, 10, fruitCol); ell(c, fx + 4, fy - 11, 6, 3.4, '#3fae6a', -0.5);
+  }
+  // menu board leaning between the stalls; a star can chalk itself on
+  poly(c, [[172, 402], [220, 402], [214, 330], [178, 330]], '#37415e');
+  poly(c, [[178, 396], [214, 396], [209, 336], [183, 336]], '#f3e6c8');
+  for (let i = 0; i < 3; i++) line(c, [[186, 350 + i * 13], [206, 350 + i * 13]], '#8a6a4a', 3);
+  if (D.has('menustar')) star(c, 196, 352, 9, '#e8a13c');
+  // cobbled street
+  c.fillStyle = '#241c42'; c.fillRect(0, 430, 560, 130);
+  for (let row = 0; row < 4; row++)
+    for (let i = 0; i < 9; i++)
+      ell(c, 34 + i * 62 + (row % 2) * 28, 452 + row * 30, 26, 9, 'rgba(120,105,180,.20)');
+  // festival drum; the twin paints a star on its skin
+  rr(c, 118, 428, 60, 48, 9, '#c93b54');
+  ell(c, 148, 428, 30, 10, '#f7e8c8'); ell(c, 148, 476, 30, 9, '#8a2f3e');
+  for (const dx of [-20, 0, 20]) circ(c, 148 + dx, 452, 3.4, '#ffd873');
+  if (D.has('drum')) star(c, 148, 452, 12, '#ffd873');
+  line(c, [[128, 428], [112, 404]], '#d9b878', 4.4); line(c, [[168, 428], [184, 404]], '#d9b878', 4.4);
+  circ(c, 112, 404, 5, '#e2603a'); circ(c, 184, 404, 5, '#e2603a');
+  // paper-fan stand; the fans can all turn teal
+  rr(c, 488, 472, 48, 34, 4, '#96653a');
+  for (let i = 0; i < 3; i++) {
+    const fx = 498 + i * 14, fa = -0.5 + i * 0.5;
+    c.fillStyle = D.has('fan') ? '#2e9e9a' : ['#e56b8a', '#f2c14e', '#7fd8f2'][i];
+    c.beginPath(); c.moveTo(fx, 478);
+    c.arc(fx, 478, 30, -Math.PI / 2 + fa - 0.55, -Math.PI / 2 + fa + 0.55);
+    c.closePath(); c.fill();
+  }
+  // a puddle that may or may not hold a lantern's reflection
+  ell(c, 424, 512, 58, 15, '#3a4a7a'); ell(c, 424, 510, 46, 11, '#4a5f96');
+  if (!D.has('puddle')) {
+    ell(c, 424, 510, 13, 7, 'rgba(255,150,90,.85)');
+    line(c, [[402, 518], [446, 518]], 'rgba(255,205,130,.7)', 2.6);
+  }
+  // hero cat in the middle of the street, holding its lantern high
+  lantern(c, 222, 452, 1.0, '#e2603a');
+  line(c, [[222, 416], [246, 436]], '#3a2a22', 2.6);
+  cat(c, 280, 452, 1.08, '#f4f0e8', {
+    scarf: D.has('scarf') ? '#7a5fb0' : '#c93b54',
+    hat: '#8a2f3e', hatBand: '#ffd873', dark: 'rgba(90,90,110,.5)',
+  });
+  // crates and a string of bunting across the foreground
+  rr(c, 30, 486, 46, 40, 4, '#a9713f'); line(c, [[30, 506], [76, 506]], '#7d5028', 3);
+  rr(c, 486, 512, 52, 34, 4, '#96653a'); line(c, [[486, 529], [538, 529]], '#7d5028', 3);
+  c.strokeStyle = 'rgba(255,230,190,.6)'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, 438); c.quadraticCurveTo(90, 466, 180, 440); c.stroke();
+  const bunt = ['#e2603a', '#e8b64c', '#2e8b9a', '#e56b8a'];
+  for (let i = 0; i < 4; i++) {
+    const t = 0.14 + i * 0.24, fx = 180 * t, fy = 438 + 26 * Math.sin(t * Math.PI);
+    tri(c, fx - 8, fy, fx + 8, fy, fx, fy + 15, bunt[i]);
+  }
 }
 
 export const SCENES = [
@@ -636,6 +882,31 @@ export const SCENES = [
       { id: 'starfish', x: 262, y: 512, r: 32, label: 'The starfish turned purple' },
       { id: 'pearl', x: 316, y: 518, r: 28, label: 'The shell lost its pearl' },
       { id: 'bubbles', x: 200, y: 198, r: 40, label: 'A trail of bubbles rose up' },
+    ],
+  },
+  {
+    id: 'market', name: 'Night Market', emoji: '🏮',
+    blurb: 'Noodles, lanterns and a windmill — the night market is lying to you.',
+    draw: drawMarket,
+    diffs: [
+      { id: 'moonstar', x: 74, y: 74, r: 36, label: 'The moon became a star' },
+      { id: 'stringbulb', x: 196, y: 68, r: 26, label: 'A string-light bulb turned cream' },
+      { id: 'biglantern', x: 280, y: 108, r: 42, label: 'The great lantern turned teal' },
+      { id: 'balloon', x: 502, y: 118, r: 36, label: 'A cat balloon floated in' },
+      { id: 'fireflies', x: 150, y: 150, r: 30, label: 'A swarm of fireflies arrived' },
+      { id: 'banner', x: 256, y: 172, r: 28, label: 'The banner moon became a star' },
+      { id: 'awning', x: 96, y: 212, r: 42, label: 'The noodle awning turned teal' },
+      { id: 'steam', x: 85, y: 272, r: 32, label: 'The noodle steam vanished' },
+      { id: 'egg', x: 96, y: 328, r: 30, label: 'An egg appeared in the bowl' },
+      { id: 'lanternrow', x: 336, y: 262, r: 32, label: 'A hanging lantern vanished' },
+      { id: 'windmill', x: 470, y: 254, r: 34, label: 'The windmill turned blue' },
+      { id: 'skewer', x: 398, y: 322, r: 32, label: 'Extra skewers hit the grill' },
+      { id: 'fruit', x: 467, y: 330, r: 36, label: 'The oranges became apples' },
+      { id: 'menustar', x: 196, y: 352, r: 30, label: 'A star chalked itself on the menu' },
+      { id: 'drum', x: 148, y: 452, r: 38, label: 'A star was painted on the drum' },
+      { id: 'scarf', x: 280, y: 464, r: 38, label: 'The market cat swapped scarves' },
+      { id: 'fan', x: 512, y: 458, r: 36, label: 'The paper fans turned teal' },
+      { id: 'puddle', x: 424, y: 510, r: 38, label: 'The puddle lost its lantern reflection' },
     ],
   },
 ];

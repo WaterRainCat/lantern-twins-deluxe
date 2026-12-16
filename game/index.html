@@ -14,15 +14,17 @@
       linear-gradient(180deg, #23204d 0%, #171433 58%, #100e28 100%);
     color: #f5ecd7; min-height: 100vh; overflow-x: hidden;
   }
-  header { text-align: center; padding: 12px 10px 2px; }
-  h1 { font-size: 36px; letter-spacing: .5px; color: #ffd98a; text-shadow: 0 2px 0 #8a5a1d, 0 5px 16px rgba(0,0,0,.55); }
+  header { text-align: center; padding: 9px 10px 1px; }
+  h1 { font-size: 33px; letter-spacing: .5px; color: #ffd98a; text-shadow: 0 2px 0 #8a5a1d, 0 5px 16px rgba(0,0,0,.55); }
   h1 .twin { color: #ff9d76; } h1 .deluxe {
     background: linear-gradient(90deg,#ffd98a,#ff9d76,#f28bb4); -webkit-background-clip: text; background-clip: text; color: transparent;
     font-style: italic;
   }
   .tagline { color: #cfc6f2; font-size: 14.5px; margin-top: 2px; }
-  #hud { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 10px 8px 10px; max-width: 1240px; margin: 0 auto; }
-  .pill { background: rgba(255,255,255,.08); border: 1px solid rgba(255,217,138,.45); border-radius: 999px; padding: 6px 12px; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+  #hud { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 8px 8px 8px; max-width: 1240px; margin: 0 auto; }
+  .pill { background: rgba(255,255,255,.08); border: 1px solid rgba(255,217,138,.45); border-radius: 999px; padding: 5px 11px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  #bestPill { border-color: rgba(242,139,180,.65); }
+  #zoomBtn.on { background: linear-gradient(180deg,#ffe3a1,#ffd98a); color: #4a2f10; border-color: #ffd98a; }
   .pill b { color: #ffd98a; }
   #remainingPill { background: linear-gradient(180deg,#ffe3a1,#ffd98a); color: #4a2f10; border-color: #ffd98a; font-size: 17px; box-shadow: 0 4px 16px rgba(255,190,90,.35); }
   #remainingPill b { color: #b33a1e; }
@@ -81,7 +83,7 @@
 <body>
 <header>
   <h1>🏮 Lantern <span class="twin">Twins</span> <span class="deluxe">Deluxe</span> 🏮</h1>
-  <div class="tagline">Four hand-drawn scenes, two near-identical pictures each. Click a difference in either picture!</div>
+  <div class="tagline">Five hand-drawn scenes, two near-identical pictures each. Click a difference in either picture — press <kbd>Z</kbd> for the magnifier!</div>
 </header>
 <div id="hud">
   <span class="pill" id="levelPill">Level <b>1</b> · Harbor Dawn</span>
@@ -90,11 +92,13 @@
   <span class="pill" id="scorePill">Score <b>0</b></span>
   <span class="pill" id="streakPill">Streak <b>×0</b></span>
   <span class="pill" id="timePill">⏱ <b>0:00</b></span>
+  <span class="pill" id="bestPill" title="Your saved best stars and score per scene">🏆 Best <b>★0/15</b></span>
   <select id="diffSelect" title="Difficulty">
     <option value="classic">Classic · 7</option>
     <option value="deluxe" selected>Deluxe · 9</option>
     <option value="master">Master · 11</option>
   </select>
+  <button id="zoomBtn" title="Magnifier (Z) — or press and hold on a picture" aria-pressed="false">🔎 Zoom (Z)</button>
   <button id="hintBtn">💡 Hint (3)</button>
   <button id="restartBtn">↺ Restart</button>
   <button id="muteBtn" title="Mute (M)">🔊</button>
@@ -112,9 +116,9 @@
 </div>
 <div id="message">Find all the differences!</div>
 <footer>
-  Mouse: click a difference in either picture &nbsp;·&nbsp;
+  Mouse: click a difference in either picture · press and hold (or <kbd>Z</kbd>) for the 🔎 magnifier, it works on both pictures &nbsp;·&nbsp;
   Keyboard: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> move the ring, <kbd>Enter</kbd> guess, <kbd>H</kbd> hint, <kbd>R</kbd> restart, <kbd>M</kbd> mute<br>
-  Found +100 and streak bonuses · wrong clicks −25 · hints −40 · finish fast for a time bonus and up to ★★★ per scene
+  Found +100 and streak bonuses · wrong clicks −25 · hints −40 · finish fast for a time bonus and up to ★★★ per scene · your best stars &amp; scores are saved on this device
 </footer>
 <div id="overlay">
   <div class="card">

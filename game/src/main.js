@@ -1,6 +1,8 @@
 // Lantern Twins Deluxe — game state, input, markers, hints, scoring.
-// Four scenes, each drawn twice (original + twin with difference switches
-// on). Click a difference in either panel and it is ringed on both.
+// Five scenes, each drawn twice (original + twin with difference switches
+// on). Click a difference in either panel and it is ringed on both. A
+// magnifier (Z, the Zoom button, or press-and-hold) enlarges either panel,
+// and your best stars and score per scene are saved in localStorage.
 import { SCENES } from './scenes.js';
 import { sfx } from './audio.js';
 
@@ -29,12 +31,51 @@ function rng(seed) {
 }
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/* ---------- saved bests (localStorage, best-effort) ---------- */
+const SAVE_KEY = 'lantern-twins-deluxe-save-v1';
+function loadSave() {
+  try {
+    const raw = window.localStorage && window.localStorage.getItem(SAVE_KEY);
+    const data = raw ? JSON.parse(raw) : null;
+    if (data && typeof data === 'object' && data.best && typeof data.best === 'object') return data;
+  } catch (err) { /* private mode, file://, quota — play on without a save */ }
+  return { best: {} };
+}
+const save = loadSave();
+function persistSave() {
+  try {
+    if (window.localStorage) window.localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch (err) { /* saving is a bonus, never a blocker */ }
+}
+function bestFor(sceneId) {
+  const b = save.best[sceneId] || {};
+  const stars = Number.isFinite(b.stars) ? b.stars | 0 : 0;
+  const score = Number.isFinite(b.score) ? b.score | 0 : 0;
+  return { stars: Math.min(3, Math.max(0, stars)), score: Math.max(0, score) };
+}
+function recordBest(sceneId, stars, score) {
+  const prev = bestFor(sceneId);
+  save.best[sceneId] = { stars: Math.max(prev.stars, stars), score: Math.max(prev.score, score) };
+  persistSave();
+  return save.best[sceneId];
+}
+function savedTotals() {
+  let stars = 0, cleared = 0;
+  for (const s of SCENES) {
+    const b = bestFor(s.id);
+    stars += b.stars;
+    if (b.stars > 0) cleared++;
+  }
+  return { stars, cleared, maxStars: SCENES.length * 3 };
+}
+
 const game = {
   level: 0, active: [], found: new Set(), hintsLeft: 3, hintId: null, hintUntil: 0,
   score: 0, levelScore: 0, streak: 0, bestStreak: 0, wrong: 0, hintsUsed: 0,
   startedAt: 0, elapsedBefore: 0, running: false, finished: false,
-  stars: [0, 0, 0, 0], ring: { x: 280, y: 280, show: false },
+  stars: SCENES.map(() => 0), ring: { x: 280, y: 280, show: false },
   marks: [], particles: [], started: false,
+  zoom: { on: false, hold: false, panel: 'right', x: 280, y: 280, seen: false },
 };
 
 function difficulty() { return DIFFICULTY[$('diffSelect').value]; }
@@ -56,7 +97,7 @@ function startLevel(level, keepScore = true) {
   game.streak = 0; game.levelScore = 0; game.marks = []; game.particles = [];
   game.elapsedBefore = 0; game.startedAt = Date.now(); game.running = game.started; game.finished = false;
   game.ring = { x: 280, y: 280, show: false };
-  if (!keepScore) { game.score = 0; game.stars = [0, 0, 0, 0]; game.bestStreak = 0; }
+  if (!keepScore) { game.score = 0; game.stars = SCENES.map(() => 0); game.bestStreak = 0; }
   hideOverlay();
   setMessage(`${scene().emoji} ${scene().name} — ${scene().blurb}`);
   syncHud();
@@ -74,9 +115,17 @@ function syncHud() {
   $('streakPill').classList.toggle('hot', game.streak >= 3);
   $('hintBtn').textContent = `💡 Hint (${game.hintsLeft})`;
   $('hintBtn').disabled = game.hintsLeft <= 0 || game.finished;
+  const totals = savedTotals();
+  const here = bestFor(scene().id);
+  $('bestPill').innerHTML = `🏆 Best <b>★${totals.stars}/${totals.maxStars}</b>` +
+    (here.stars ? ` · this scene ★${here.stars} · ${here.score}` : ` · ${totals.cleared}/${SCENES.length} scenes cleared`);
+  $('zoomBtn').classList.toggle('on', game.zoom.on);
+  $('zoomBtn').setAttribute('aria-pressed', String(game.zoom.on));
+  $('zoomBtn').textContent = game.zoom.on ? '🔎 Zoom on (Z)' : '🔎 Zoom (Z)';
   $('progress').innerHTML = SCENES.map((s, i) => {
-    const cls = i === game.level && !game.finished ? 'now' : game.stars[i] ? 'done' : '';
-    const stars = game.stars[i] ? ' ' + '★'.repeat(game.stars[i]) : '';
+    const best = Math.max(game.stars[i] || 0, bestFor(s.id).stars);
+    const cls = i === game.level && !game.finished ? 'now' : best ? 'done' : '';
+    const stars = best ? ' ' + '★'.repeat(best) : '';
     return `<span class="dot ${cls}">${s.emoji} ${i + 1}. ${s.name}${stars}</span>`;
   }).join('');
 }
@@ -138,6 +187,7 @@ function completeLevel() {
   game.score += timeBonus; game.levelScore += timeBonus;
   const stars = game.wrong + game.hintsUsed * 2 <= 1 && t < 150 ? 3 : game.wrong + game.hintsUsed * 2 <= 5 ? 2 : 1;
   game.stars[game.level] = Math.max(game.stars[game.level], stars);
+  const best = recordBest(scene().id, stars, game.levelScore);
   sfx.win();
   syncHud();
   const last = game.level === SCENES.length - 1;
@@ -145,9 +195,10 @@ function completeLevel() {
   showOverlay({
     stars,
     title: last ? '🏆 Grand tour complete!' : `${scene().name} complete!`,
-    line: last ? 'Every twin in all four scenes has been caught.' : `All ${game.active.length} differences found.`,
+    line: last ? 'Every twin in all five scenes has been caught.' : `All ${game.active.length} differences found.`,
     stats: `Time ${fmtTime(t)} · time bonus +${timeBonus} · wrong clicks ${game.wrong} · hints ${game.hintsUsed}` +
-      (last ? ` · total score ${game.score} · best streak ×${game.bestStreak} · ${game.stars.reduce((a, b) => a + b, 0)} / 12 ★` : ` · score ${game.score}`),
+      ` · saved best here ★${best.stars} · ${best.score}` +
+      (last ? ` · total score ${game.score} · best streak ×${game.bestStreak} · ${game.stars.reduce((a, b) => a + b, 0)} / ${SCENES.length * 3} ★` : ` · score ${game.score}`),
     btn: last ? '↺ Play the tour again' : `Next: ${SCENES[game.level + 1].name} →`,
     alt: last ? null : 'Replay scene',
     onBtn: () => { sfx.click(); last ? startLevel(0, false) : startLevel(game.level + 1); },
@@ -165,7 +216,10 @@ function showOverlay({ stars, title, line, stats, btn, alt, onBtn, onAlt, center
   $('overlayAlt').style.display = alt ? '' : 'none';
   if (alt) $('overlayAlt').textContent = alt;
   $('overlayScenes').style.display = scenes ? '' : 'none';
-  if (scenes) $('overlayScenes').innerHTML = SCENES.map((s, i) => `<span>${s.emoji} ${i + 1}. ${s.name}</span>`).join('');
+  if (scenes) $('overlayScenes').innerHTML = SCENES.map((s, i) => {
+    const b = bestFor(s.id).stars;
+    return `<span>${s.emoji} ${i + 1}. ${s.name}${b ? ' ' + '★'.repeat(b) : ''}</span>`;
+  }).join('');
   overlayHandlers = { btn: onBtn, alt: onAlt };
   $('overlay').classList.add('show');
   $('overlay').classList.toggle('center', center);
@@ -175,13 +229,16 @@ $('overlayBtn').addEventListener('click', () => overlayHandlers.btn && overlayHa
 $('overlayAlt').addEventListener('click', () => overlayHandlers.alt && overlayHandlers.alt());
 
 function showStart() {
+  const totals = savedTotals();
   showOverlay({
     stars: 0, center: true, scenes: true,
     title: 'Lantern Twins Deluxe',
-    line: 'Four scenes, two pictures each — one of them is lying.',
+    line: 'Five scenes, two pictures each — one of them is lying.',
     stats: `Spot ${difficulty().count} differences per scene (${difficulty().label}). Click either picture; ` +
-      'found differences are ringed on both. Streaks earn bonus points, wrong clicks and hints cost a few. ' +
-      'Keyboard: arrows/WASD + Enter, H for a hint.',
+      'found differences are ringed on both. Press Z (or press and hold) for the magnifier. ' +
+      'Streaks earn bonus points, wrong clicks and hints cost a few. ' +
+      'Keyboard: arrows/WASD + Enter, H for a hint.' +
+      (totals.stars ? ` Saved progress: ★${totals.stars}/${totals.maxStars}, ${totals.cleared}/${SCENES.length} scenes cleared.` : ''),
     btn: '▶ Start hunting',
     alt: null,
     onBtn: () => { game.started = true; sfx.click(); startLevel(0, false); },
@@ -194,6 +251,51 @@ function ring(c, x, y, r, col, w = 4.5) {
   c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
   c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.8;
   c.beginPath(); c.arc(x, y, r + 3.4, 0, Math.PI * 2); c.stroke();
+}
+/* Magnifier: a circular 1.9x lens over either panel. It redraws the scene
+   (and the found rings) clipped to the lens, so what you see enlarged is
+   exactly the picture underneath — differences included. */
+const ZOOM_FACTOR = 1.9, ZOOM_RADIUS = 96;
+function zoomActive() { return (game.zoom.on || game.zoom.hold) && game.started; }
+function drawMagnifier(c, isTwin) {
+  if (!zoomActive()) return;
+  if (game.zoom.panel !== (isTwin ? 'right' : 'left')) return;
+  const { x, y } = game.zoom;
+  c.save();
+  c.beginPath(); c.arc(x, y, ZOOM_RADIUS, 0, Math.PI * 2); c.clip();
+  c.fillStyle = '#171433'; c.fillRect(x - ZOOM_RADIUS, y - ZOOM_RADIUS, ZOOM_RADIUS * 2, ZOOM_RADIUS * 2);
+  c.translate(x, y); c.scale(ZOOM_FACTOR, ZOOM_FACTOR); c.translate(-x, -y);
+  scene().draw(c, isTwin ? new Set(game.active.map((d) => d.id)) : new Set());
+  for (const d of game.active) {
+    if (!game.found.has(d.id)) continue;
+    ring(c, d.x, d.y, Math.max(d.r, 30), '#2ee66b');
+  }
+  if (game.hintId && Date.now() < game.hintUntil) {
+    const d = game.active.find((v) => v.id === game.hintId);
+    if (d) ring(c, d.x, d.y, Math.max(d.r, 30), '#ffd23e', 5);
+  }
+  c.restore();
+  // lens rim, handle and label
+  c.strokeStyle = 'rgba(20,14,40,.55)'; c.lineWidth = 13; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x + ZOOM_RADIUS * 0.72, y + ZOOM_RADIUS * 0.72);
+  c.lineTo(x + ZOOM_RADIUS * 1.12, y + ZOOM_RADIUS * 1.12); c.stroke();
+  c.strokeStyle = '#ffd98a'; c.lineWidth = 6;
+  c.beginPath(); c.arc(x, y, ZOOM_RADIUS, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 2;
+  c.beginPath(); c.arc(x, y, ZOOM_RADIUS - 5, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 7;
+  c.beginPath(); c.arc(x, y, ZOOM_RADIUS - 14, Math.PI * 1.08, Math.PI * 1.42); c.stroke();
+  c.fillStyle = '#ffd98a';
+  c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2); c.fill();
+  c.font = 'bold 15px "Trebuchet MS", sans-serif';
+  const label = '🔎 1.9×';
+  const tw = c.measureText(label).width + 18;
+  c.fillStyle = 'rgba(23,20,51,.88)';
+  c.beginPath(); c.roundRect(x - tw / 2, y + ZOOM_RADIUS - 14, tw, 24, 12); c.fill();
+  c.strokeStyle = '#ffd98a'; c.lineWidth = 1.6; c.stroke();
+  c.fillStyle = '#ffe9b8'; c.textAlign = 'center';
+  c.fillText(label, x, y + ZOOM_RADIUS + 3);
+  c.textAlign = 'left';
 }
 function drawPanel(c, isTwin, now) {
   scene().draw(c, isTwin ? new Set(game.active.map((d) => d.id)) : new Set());
@@ -236,6 +338,7 @@ function drawPanel(c, isTwin, now) {
     c.fillStyle = `hsla(${p.hue}, 95%, 65%, ${Math.max(p.life, 0)})`;
     c.beginPath(); c.arc(p.x, p.y, 3.6 * p.life + 1, 0, Math.PI * 2); c.fill();
   }
+  drawMagnifier(c, isTwin);
 }
 function frame(now) {
   for (const p of game.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.life -= 0.022; }
@@ -251,13 +354,48 @@ function panelPos(canvas, ev) {
   const r = canvas.getBoundingClientRect();
   return { x: ((ev.clientX - r.left) / r.width) * 560, y: ((ev.clientY - r.top) / r.height) * 560 };
 }
+function setZoom(on) {
+  game.zoom.on = on;
+  if (on && !game.zoom.seen) {
+    game.zoom.panel = 'right';
+    game.zoom.x = game.ring.x; game.zoom.y = game.ring.y;
+  }
+  setMessage(on ? '🔎 Magnifier on — move over either picture, click to guess, Z to put it away.'
+    : '🔎 Magnifier away — keep hunting!');
+  syncHud();
+}
 for (const canvas of [left, right]) {
+  const panelName = canvas === left ? 'left' : 'right';
+  let pressTimer = null, pressHeld = false, pressPos = null;
+  canvas.addEventListener('pointermove', (ev) => {
+    const p = panelPos(canvas, ev);
+    game.zoom.panel = panelName; game.zoom.x = p.x; game.zoom.y = p.y; game.zoom.seen = true;
+    if (pressPos) pressPos = p;
+  });
   canvas.addEventListener('pointerdown', (ev) => {
     const p = panelPos(canvas, ev);
     game.ring = { x: p.x, y: p.y, show: true };
-    guess(p.x, p.y);
+    game.zoom.panel = panelName; game.zoom.x = p.x; game.zoom.y = p.y; game.zoom.seen = true;
+    pressPos = p; pressHeld = false;
+    // A quick click guesses on release; pressing and holding raises the
+    // magnifier instead, so inspecting never costs a wrong-click penalty.
+    pressTimer = setTimeout(() => { pressHeld = true; game.zoom.hold = true; }, 190);
+    canvas.setPointerCapture && ev.pointerId !== undefined && canvas.setPointerCapture(ev.pointerId);
+  });
+  const release = (ev) => {
+    if (!pressPos) return;
+    clearTimeout(pressTimer);
+    const p = panelPos(canvas, ev);
+    const wasHold = pressHeld;
+    pressPos = null; pressHeld = false; game.zoom.hold = false;
+    if (!wasHold) guess(p.x, p.y);
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', () => {
+    clearTimeout(pressTimer); pressPos = null; pressHeld = false; game.zoom.hold = false;
   });
 }
+$('zoomBtn').addEventListener('click', () => { sfx.click(); setZoom(!game.zoom.on); });
 $('hintBtn').addEventListener('click', useHint);
 $('restartBtn').addEventListener('click', () => { if (game.started) { sfx.click(); startLevel(game.level); } });
 $('muteBtn').addEventListener('click', () => { $('muteBtn').textContent = sfx.toggleMute() ? '🔇' : '🔊'; });
@@ -269,11 +407,20 @@ window.addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   const step = ev.shiftKey ? 42 : 20;
   const moves = { arrowleft: [-step, 0], a: [-step, 0], arrowright: [step, 0], d: [step, 0], arrowup: [0, -step], w: [0, -step], arrowdown: [0, step], s: [0, step] };
-  if (moves[k]) {
+  if (k === 'shift') {
+    game.zoom.hold = true;
+    if (!game.zoom.seen) { game.zoom.panel = 'right'; game.zoom.x = game.ring.x; game.zoom.y = game.ring.y; }
+  } else if (moves[k]) {
     ev.preventDefault();
     game.ring.show = true;
     game.ring.x = Math.min(548, Math.max(12, game.ring.x + moves[k][0]));
     game.ring.y = Math.min(548, Math.max(12, game.ring.y + moves[k][1]));
+    if (game.zoom.on || game.zoom.hold) {
+      game.zoom.panel = 'right'; game.zoom.x = game.ring.x; game.zoom.y = game.ring.y; game.zoom.seen = true;
+    }
+  } else if (k === 'z') {
+    if (!game.zoom.seen) { game.zoom.x = game.ring.x; game.zoom.y = game.ring.y; }
+    setZoom(!game.zoom.on);
   } else if (k === 'enter' || k === ' ') {
     ev.preventDefault();
     if (!game.started) { game.started = true; startLevel(0, false); }
@@ -282,6 +429,9 @@ window.addEventListener('keydown', (ev) => {
   } else if (k === 'h') useHint();
   else if (k === 'r' && game.started) startLevel(game.level);
   else if (k === 'm') $('muteBtn').textContent = sfx.toggleMute() ? '🔇' : '🔊';
+});
+window.addEventListener('keyup', (ev) => {
+  if (ev.key.toLowerCase() === 'shift') game.zoom.hold = false;
 });
 
 /* ---------- boot / screenshot modes ---------- */
@@ -294,22 +444,32 @@ function preFind(n) {
   syncHud();
 }
 game.started = true;
-if (shot === 'cover') {
+if (shot === 'cover' || shot === 'market') {
+  startLevel(4, false); game.stars = [3, 3, 2, 3, 0];
+  preFind(3); game.elapsedBefore = 41; syncHud();
+  setMessage('✔ Three ringed on both pictures — 6 sneaky night-market differences remain!');
+} else if (shot === 'harbor') {
   startLevel(0, false); preFind(3); game.elapsedBefore = 38;
   setMessage('✔ Three ringed on both pictures — 6 sneaky differences remain!');
 } else if (shot === 'play') {
-  game.stars = [3, 0, 0, 0]; startLevel(1, false); game.stars = [3, 0, 0, 0];
+  startLevel(1, false); game.stars = [3, 0, 0, 0, 0];
   preFind(3); game.elapsedBefore = 54; syncHud();
   setMessage('✔ Three found in the bookshop — 6 differences remain!');
+} else if (shot === 'zoom') {
+  startLevel(3, false); game.stars = [3, 3, 2, 0, 0];
+  preFind(3); game.elapsedBefore = 63;
+  game.zoom = { on: true, hold: false, panel: 'right', x: 368, y: 286, seen: true };
+  syncHud();
+  setMessage('🔎 Magnifier on the twin — 6 differences remain, press Z to put it away.');
 } else if (shot === 'hint') {
-  game.stars = [3, 2, 0, 0]; startLevel(2, false); game.stars = [3, 2, 0, 0];
+  startLevel(2, false); game.stars = [3, 2, 0, 0, 0];
   preFind(2); game.elapsedBefore = 47;
   const target = game.active[4];
   game.hintId = target.id; game.hintUntil = Date.now() + 60000;
   game.hintsLeft--; game.hintsUsed = 1; syncHud();
   setMessage('💡 The pulsing lantern ring hides a difference…');
 } else if (shot === 'win') {
-  game.stars = [3, 3, 2, 0]; startLevel(3, false); game.stars = [3, 3, 2, 0];
+  startLevel(4, false); game.stars = [3, 3, 2, 3, 0];
   preFind(game.active.length - 1); game.elapsedBefore = 96;
   const last = game.active[game.active.length - 1];
   game.found.add(last.id); game.streak++; game.bestStreak = game.streak; game.score += 115;
@@ -329,5 +489,9 @@ window.LanternTwinsDeluxe = {
     active: game.active.map((d) => ({ id: d.id, x: d.x, y: d.y, r: d.r })),
     found: [...game.found], remaining: game.active.length - game.found.size,
     score: game.score, hintsLeft: game.hintsLeft,
+    scenes: SCENES.map((s) => ({ id: s.id, name: s.name, pool: s.diffs.length })),
+    zoom: { ...game.zoom, active: zoomActive() },
+    best: Object.fromEntries(SCENES.map((s) => [s.id, bestFor(s.id)])),
+    saved: savedTotals(),
   }),
 };
