@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Twins Deluxe — Spot the Difference</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    background:
+      radial-gradient(900px 520px at 12% -8%, rgba(232,144,106,.34) 0%, rgba(232,144,106,0) 60%),
+      radial-gradient(900px 560px at 88% -8%, rgba(63,168,201,.30) 0%, rgba(63,168,201,0) 60%),
+      linear-gradient(180deg, #23204d 0%, #171433 58%, #100e28 100%);
+    color: #f5ecd7; min-height: 100vh; overflow-x: hidden;
+  }
+  header { text-align: center; padding: 12px 10px 2px; }
+  h1 { font-size: 36px; letter-spacing: .5px; color: #ffd98a; text-shadow: 0 2px 0 #8a5a1d, 0 5px 16px rgba(0,0,0,.55); }
+  h1 .twin { color: #ff9d76; } h1 .deluxe {
+    background: linear-gradient(90deg,#ffd98a,#ff9d76,#f28bb4); -webkit-background-clip: text; background-clip: text; color: transparent;
+    font-style: italic;
+  }
+  .tagline { color: #cfc6f2; font-size: 14.5px; margin-top: 2px; }
+  #hud { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 10px 8px 10px; max-width: 1240px; margin: 0 auto; }
+  .pill { background: rgba(255,255,255,.08); border: 1px solid rgba(255,217,138,.45); border-radius: 999px; padding: 6px 12px; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+  .pill b { color: #ffd98a; }
+  #remainingPill { background: linear-gradient(180deg,#ffe3a1,#ffd98a); color: #4a2f10; border-color: #ffd98a; font-size: 17px; box-shadow: 0 4px 16px rgba(255,190,90,.35); }
+  #remainingPill b { color: #b33a1e; }
+  #streakPill.hot { background: rgba(255,130,70,.28); border-color: #ff9d76; }
+  button, select {
+    font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px;
+    border: 1px solid rgba(255,217,138,.6); background: rgba(255,255,255,.1); color: #f5ecd7;
+    padding: 6px 12px; font-size: 14.5px;
+  }
+  select option { color: #2c211c; }
+  button:hover, select:hover { background: rgba(255,217,138,.25); }
+  button:disabled { opacity: .4; cursor: default; }
+  #progress { display: flex; gap: 8px; justify-content: center; align-items: center; padding: 0 8px 8px; flex-wrap: wrap; }
+  .dot {
+    display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 13px;
+    border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.05); color: #b9b0e4; font-size: 13.5px; font-weight: 700;
+  }
+  .dot.now { background: rgba(255,217,138,.2); border-color: #ffd98a; color: #ffe9b8; }
+  .dot.done { background: rgba(90,200,140,.18); border-color: rgba(120,230,170,.7); color: #c8f5da; }
+  #stage { display: flex; gap: 18px; justify-content: center; align-items: flex-start; padding: 0 12px; }
+  .panelWrap { text-align: center; }
+  .panelLabel { font-size: 13px; letter-spacing: 3px; color: #a99fe0; margin-bottom: 5px; font-weight: 700; }
+  canvas.panel {
+    width: min(44.5vw, 560px); height: auto; border-radius: 16px; cursor: crosshair; display: block;
+    border: 3px solid rgba(255,217,138,.55); box-shadow: 0 16px 38px rgba(0,0,0,.55); background: #222;
+  }
+  #message { text-align: center; min-height: 28px; font-size: 17.5px; padding: 10px 8px 2px; color: #ffe9b8; font-weight: 700; }
+  footer { text-align: center; color: #8f86c4; font-size: 13px; padding: 6px 10px 18px; line-height: 1.7; }
+  kbd { background: rgba(255,255,255,.14); border-radius: 4px; padding: 0 6px; font-family: inherit; }
+  #overlay { position: fixed; inset: 0; display: none; align-items: flex-end; justify-content: center; background: rgba(10,9,30,.45); z-index: 5; padding: 18px; }
+  #overlay.show { display: flex; }
+  #overlay.center { align-items: center; background: rgba(10,9,30,.62); }
+  .card {
+    background: linear-gradient(180deg, #fff6df, #ffe3ae); color: #4a2f10; border-radius: 20px;
+    padding: 18px 32px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,.6); max-width: 580px; width: 100%;
+  }
+  .card h2 { font-size: 32px; color: #b33a1e; margin-bottom: 5px; }
+  .card p { font-size: 16.5px; margin: 4px 0; line-height: 1.45; }
+  .card .big { font-size: 21px; font-weight: 800; }
+  .card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .card button { background: #e2603a; border-color: #e2603a; color: #fff; font-size: 17px; padding: 10px 24px; }
+  .card button:hover { background: #c94e2c; }
+  .card button.alt { background: #fff6df; color: #b33a1e; border-color: #e2a184; }
+  .card button.alt:hover { background: #ffe9c4; }
+  .stars { font-size: 30px; letter-spacing: 6px; color: #f0a51e; text-shadow: 0 2px 0 rgba(160,90,10,.35); }
+  .scenes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 2px; }
+  .scenes span { background: rgba(178,84,40,.12); border: 1px solid rgba(178,84,40,.35); border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 700; }
+  @media (max-width: 780px) {
+    h1 { font-size: 27px; }
+    #stage { flex-direction: column; align-items: center; }
+    canvas.panel { width: min(94vw, 560px); }
+    .card { padding: 20px 18px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏮 Lantern <span class="twin">Twins</span> <span class="deluxe">Deluxe</span> 🏮</h1>
+  <div class="tagline">Four hand-drawn scenes, two near-identical pictures each. Click a difference in either picture!</div>
+</header>
+<div id="hud">
+  <span class="pill" id="levelPill">Level <b>1</b> · Harbor Dawn</span>
+  <span class="pill" id="remainingPill">🔍 <b>7</b> differences remain</span>
+  <span class="pill" id="foundPill">Found <b>0 / 7</b></span>
+  <span class="pill" id="scorePill">Score <b>0</b></span>
+  <span class="pill" id="streakPill">Streak <b>×0</b></span>
+  <span class="pill" id="timePill">⏱ <b>0:00</b></span>
+  <select id="diffSelect" title="Difficulty">
+    <option value="classic">Classic · 7</option>
+    <option value="deluxe" selected>Deluxe · 9</option>
+    <option value="master">Master · 11</option>
+  </select>
+  <button id="hintBtn">💡 Hint (3)</button>
+  <button id="restartBtn">↺ Restart</button>
+  <button id="muteBtn" title="Mute (M)">🔊</button>
+</div>
+<div id="progress"></div>
+<div id="stage">
+  <div class="panelWrap">
+    <div class="panelLabel">ORIGINAL</div>
+    <canvas class="panel" id="leftPanel" width="560" height="560"></canvas>
+  </div>
+  <div class="panelWrap">
+    <div class="panelLabel">TWIN</div>
+    <canvas class="panel" id="rightPanel" width="560" height="560"></canvas>
+  </div>
+</div>
+<div id="message">Find all the differences!</div>
+<footer>
+  Mouse: click a difference in either picture &nbsp;·&nbsp;
+  Keyboard: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> move the ring, <kbd>Enter</kbd> guess, <kbd>H</kbd> hint, <kbd>R</kbd> restart, <kbd>M</kbd> mute<br>
+  Found +100 and streak bonuses · wrong clicks −25 · hints −40 · finish fast for a time bonus and up to ★★★ per scene
+</footer>
+<div id="overlay">
+  <div class="card">
+    <div class="stars" id="overlayStars">★★★</div>
+    <h2 id="overlayTitle">Level complete!</h2>
+    <p class="big" id="overlayLine">All differences found.</p>
+    <p id="overlayStats"></p>
+    <div class="scenes" id="overlayScenes" style="display:none"></div>
+    <div class="row" id="overlayRow">
+      <button id="overlayBtn">Next level →</button>
+      <button id="overlayAlt" class="alt" style="display:none">Replay</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

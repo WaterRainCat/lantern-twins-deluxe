@@ -1,0 +1,333 @@
+// Lantern Twins Deluxe — game state, input, markers, hints, scoring.
+// Four scenes, each drawn twice (original + twin with difference switches
+// on). Click a difference in either panel and it is ringed on both.
+import { SCENES } from './scenes.js';
+import { sfx } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const left = $('leftPanel'), right = $('rightPanel');
+const lctx = left.getContext('2d'), rctx = right.getContext('2d');
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
+const baseSeed = Number(params.get('seed') ?? (Math.random() * 1e9 | 0)) >>> 0;
+
+const DIFFICULTY = {
+  classic: { count: 7, hints: 3, label: 'Classic' },
+  deluxe: { count: 9, hints: 3, label: 'Deluxe' },
+  master: { count: 11, hints: 2, label: 'Master' },
+};
+if (params.get('diff') && DIFFICULTY[params.get('diff')]) $('diffSelect').value = params.get('diff');
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const game = {
+  level: 0, active: [], found: new Set(), hintsLeft: 3, hintId: null, hintUntil: 0,
+  score: 0, levelScore: 0, streak: 0, bestStreak: 0, wrong: 0, hintsUsed: 0,
+  startedAt: 0, elapsedBefore: 0, running: false, finished: false,
+  stars: [0, 0, 0, 0], ring: { x: 280, y: 280, show: false },
+  marks: [], particles: [], started: false,
+};
+
+function difficulty() { return DIFFICULTY[$('diffSelect').value]; }
+function scene() { return SCENES[game.level]; }
+function elapsed() { return game.elapsedBefore + (game.running ? (Date.now() - game.startedAt) / 1000 : 0); }
+
+function startLevel(level, keepScore = true) {
+  game.level = level;
+  const rand = rng(baseSeed + level * 1013904223);
+  const pool = [...scene().diffs];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  game.active = pool.slice(0, Math.min(difficulty().count, pool.length));
+  game.found = new Set();
+  game.hintsLeft = difficulty().hints;
+  game.hintId = null; game.wrong = 0; game.hintsUsed = 0;
+  game.streak = 0; game.levelScore = 0; game.marks = []; game.particles = [];
+  game.elapsedBefore = 0; game.startedAt = Date.now(); game.running = game.started; game.finished = false;
+  game.ring = { x: 280, y: 280, show: false };
+  if (!keepScore) { game.score = 0; game.stars = [0, 0, 0, 0]; game.bestStreak = 0; }
+  hideOverlay();
+  setMessage(`${scene().emoji} ${scene().name} — ${scene().blurb}`);
+  syncHud();
+}
+
+function syncHud() {
+  const total = game.active.length, found = game.found.size, remain = total - found;
+  $('levelPill').innerHTML = `<b>${game.level + 1} / ${SCENES.length}</b> · ${scene().name}`;
+  $('remainingPill').innerHTML = remain === 0
+    ? `🎉 <b>0</b> differences remain`
+    : `🔍 <b>${remain}</b> difference${remain === 1 ? '' : 's'} remain`;
+  $('foundPill').innerHTML = `Found <b>${found} / ${total}</b>`;
+  $('scorePill').innerHTML = `Score <b>${game.score}</b>`;
+  $('streakPill').innerHTML = `Streak <b>×${game.streak}</b>`;
+  $('streakPill').classList.toggle('hot', game.streak >= 3);
+  $('hintBtn').textContent = `💡 Hint (${game.hintsLeft})`;
+  $('hintBtn').disabled = game.hintsLeft <= 0 || game.finished;
+  $('progress').innerHTML = SCENES.map((s, i) => {
+    const cls = i === game.level && !game.finished ? 'now' : game.stars[i] ? 'done' : '';
+    const stars = game.stars[i] ? ' ' + '★'.repeat(game.stars[i]) : '';
+    return `<span class="dot ${cls}">${s.emoji} ${i + 1}. ${s.name}${stars}</span>`;
+  }).join('');
+}
+function setMessage(t) { $('message').textContent = t; }
+
+function burst(x, y) {
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2, v = 1.2 + (i % 5) * 0.55;
+    game.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.6, life: 1, hue: [45, 25, 130, 330][i % 4] });
+  }
+}
+
+function guess(x, y) {
+  if (!game.started || game.finished) return;
+  const hit = game.active
+    .filter((d) => !game.found.has(d.id) && Math.hypot(x - d.x, y - d.y) <= Math.max(d.r, 30))
+    .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))[0];
+  if (hit) {
+    game.found.add(hit.id);
+    game.streak++; game.bestStreak = Math.max(game.bestStreak, game.streak);
+    const pts = 100 + Math.min(game.streak - 1, 6) * 15;
+    game.score += pts; game.levelScore += pts;
+    if (game.hintId === hit.id) game.hintId = null;
+    burst(hit.x, hit.y);
+    sfx.found(game.streak);
+    const remain = game.active.length - game.found.size;
+    setMessage(remain === 0 ? `✔ ${hit.label}! That was the last one!` : `✔ ${hit.label}! +${pts} · ${remain} to go`);
+    syncHud();
+    if (remain === 0) completeLevel();
+  } else {
+    const already = game.active.some((d) => game.found.has(d.id) && Math.hypot(x - d.x, y - d.y) <= Math.max(d.r, 30));
+    game.marks.push({ x, y, until: Date.now() + 650 });
+    if (already) { setMessage('Already ringed — keep hunting!'); return; }
+    game.wrong++; game.streak = 0;
+    game.score = Math.max(0, game.score - 25); game.levelScore -= 25;
+    sfx.wrong();
+    setMessage('✘ Nothing different there. −25');
+    syncHud();
+  }
+}
+
+function useHint() {
+  if (!game.started || game.finished || game.hintsLeft <= 0) return;
+  const leftDiffs = game.active.filter((d) => !game.found.has(d.id));
+  if (!leftDiffs.length) return;
+  const pick = leftDiffs[Math.floor(Math.random() * leftDiffs.length)];
+  game.hintsLeft--; game.hintsUsed++;
+  game.hintId = pick.id; game.hintUntil = Date.now() + 4200;
+  game.score = Math.max(0, game.score - 40); game.levelScore -= 40;
+  sfx.hint();
+  setMessage('💡 The pulsing lantern ring hides a difference… −40');
+  syncHud();
+}
+
+function completeLevel() {
+  game.finished = true; game.running = false;
+  const t = elapsed();
+  const timeBonus = Math.max(0, 300 - Math.floor(t) * 2);
+  game.score += timeBonus; game.levelScore += timeBonus;
+  const stars = game.wrong + game.hintsUsed * 2 <= 1 && t < 150 ? 3 : game.wrong + game.hintsUsed * 2 <= 5 ? 2 : 1;
+  game.stars[game.level] = Math.max(game.stars[game.level], stars);
+  sfx.win();
+  syncHud();
+  const last = game.level === SCENES.length - 1;
+  setMessage(last ? '🏆 Grand tour complete — every difference ringed on both pictures!' : `🎉 ${scene().name} complete — all differences ringed!`);
+  showOverlay({
+    stars,
+    title: last ? '🏆 Grand tour complete!' : `${scene().name} complete!`,
+    line: last ? 'Every twin in all four scenes has been caught.' : `All ${game.active.length} differences found.`,
+    stats: `Time ${fmtTime(t)} · time bonus +${timeBonus} · wrong clicks ${game.wrong} · hints ${game.hintsUsed}` +
+      (last ? ` · total score ${game.score} · best streak ×${game.bestStreak} · ${game.stars.reduce((a, b) => a + b, 0)} / 12 ★` : ` · score ${game.score}`),
+    btn: last ? '↺ Play the tour again' : `Next: ${SCENES[game.level + 1].name} →`,
+    alt: last ? null : 'Replay scene',
+    onBtn: () => { sfx.click(); last ? startLevel(0, false) : startLevel(game.level + 1); },
+    onAlt: () => { sfx.click(); startLevel(game.level); },
+  });
+}
+
+let overlayHandlers = { btn: null, alt: null };
+function showOverlay({ stars, title, line, stats, btn, alt, onBtn, onAlt, center = false, scenes = false }) {
+  $('overlayStars').textContent = stars ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '🏮 ★ 🏮';
+  $('overlayTitle').textContent = title;
+  $('overlayLine').textContent = line;
+  $('overlayStats').textContent = stats;
+  $('overlayBtn').textContent = btn;
+  $('overlayAlt').style.display = alt ? '' : 'none';
+  if (alt) $('overlayAlt').textContent = alt;
+  $('overlayScenes').style.display = scenes ? '' : 'none';
+  if (scenes) $('overlayScenes').innerHTML = SCENES.map((s, i) => `<span>${s.emoji} ${i + 1}. ${s.name}</span>`).join('');
+  overlayHandlers = { btn: onBtn, alt: onAlt };
+  $('overlay').classList.add('show');
+  $('overlay').classList.toggle('center', center);
+}
+function hideOverlay() { $('overlay').classList.remove('show', 'center'); }
+$('overlayBtn').addEventListener('click', () => overlayHandlers.btn && overlayHandlers.btn());
+$('overlayAlt').addEventListener('click', () => overlayHandlers.alt && overlayHandlers.alt());
+
+function showStart() {
+  showOverlay({
+    stars: 0, center: true, scenes: true,
+    title: 'Lantern Twins Deluxe',
+    line: 'Four scenes, two pictures each — one of them is lying.',
+    stats: `Spot ${difficulty().count} differences per scene (${difficulty().label}). Click either picture; ` +
+      'found differences are ringed on both. Streaks earn bonus points, wrong clicks and hints cost a few. ' +
+      'Keyboard: arrows/WASD + Enter, H for a hint.',
+    btn: '▶ Start hunting',
+    alt: null,
+    onBtn: () => { game.started = true; sfx.click(); startLevel(0, false); },
+  });
+}
+
+/* ---------- drawing ---------- */
+function ring(c, x, y, r, col, w = 4.5) {
+  c.strokeStyle = col; c.lineWidth = w;
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.8;
+  c.beginPath(); c.arc(x, y, r + 3.4, 0, Math.PI * 2); c.stroke();
+}
+function drawPanel(c, isTwin, now) {
+  scene().draw(c, isTwin ? new Set(game.active.map((d) => d.id)) : new Set());
+  // hint pulse on both panels
+  if (game.hintId && now < game.hintUntil) {
+    const d = game.active.find((v) => v.id === game.hintId);
+    if (d) {
+      const pulse = 1 + Math.sin(now / 160) * 0.14;
+      ring(c, d.x, d.y, Math.max(d.r, 30) * pulse, '#ffd23e', 5);
+      c.font = '26px sans-serif'; c.fillText('💡', d.x + d.r * 0.72, d.y - d.r * 0.72);
+    }
+  }
+  // found rings + check badges
+  for (const d of game.active) {
+    if (!game.found.has(d.id)) continue;
+    const r = Math.max(d.r, 30);
+    ring(c, d.x, d.y, r, '#2ee66b');
+    const bx = d.x + r * 0.74, by = d.y - r * 0.74;
+    c.fillStyle = '#1fae4e'; c.beginPath(); c.arc(bx, by, 13, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#fff'; c.lineWidth = 2.4; c.beginPath(); c.arc(bx, by, 13, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = '#fff'; c.lineWidth = 3.4; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(bx - 6, by); c.lineTo(bx - 1.6, by + 4.6); c.lineTo(bx + 6.4, by - 5); c.stroke();
+  }
+  // wrong-click marks
+  game.marks = game.marks.filter((m) => now < m.until);
+  for (const m of game.marks) {
+    c.strokeStyle = '#ff4d4d'; c.lineWidth = 5; c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(m.x - 13, m.y - 13); c.lineTo(m.x + 13, m.y + 13);
+    c.moveTo(m.x + 13, m.y - 13); c.lineTo(m.x - 13, m.y + 13);
+    c.stroke();
+  }
+  // keyboard ring (twin panel)
+  if (isTwin && game.ring.show && game.started && !game.finished) {
+    ring(c, game.ring.x, game.ring.y, 30, '#ffd23e', 4);
+    c.fillStyle = '#ffd23e'; c.beginPath(); c.arc(game.ring.x, game.ring.y, 3.4, 0, Math.PI * 2); c.fill();
+  }
+  // sparkles
+  for (const p of game.particles) {
+    c.fillStyle = `hsla(${p.hue}, 95%, 65%, ${Math.max(p.life, 0)})`;
+    c.beginPath(); c.arc(p.x, p.y, 3.6 * p.life + 1, 0, Math.PI * 2); c.fill();
+  }
+}
+function frame(now) {
+  for (const p of game.particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.life -= 0.022; }
+  game.particles = game.particles.filter((p) => p.life > 0);
+  drawPanel(lctx, false, now);
+  drawPanel(rctx, true, now);
+  $('timePill').innerHTML = `⏱ <b>${fmtTime(elapsed())}</b>`;
+  requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function panelPos(canvas, ev) {
+  const r = canvas.getBoundingClientRect();
+  return { x: ((ev.clientX - r.left) / r.width) * 560, y: ((ev.clientY - r.top) / r.height) * 560 };
+}
+for (const canvas of [left, right]) {
+  canvas.addEventListener('pointerdown', (ev) => {
+    const p = panelPos(canvas, ev);
+    game.ring = { x: p.x, y: p.y, show: true };
+    guess(p.x, p.y);
+  });
+}
+$('hintBtn').addEventListener('click', useHint);
+$('restartBtn').addEventListener('click', () => { if (game.started) { sfx.click(); startLevel(game.level); } });
+$('muteBtn').addEventListener('click', () => { $('muteBtn').textContent = sfx.toggleMute() ? '🔇' : '🔊'; });
+$('diffSelect').addEventListener('change', () => {
+  if (game.started) startLevel(game.level, false);
+  else showStart();
+});
+window.addEventListener('keydown', (ev) => {
+  const k = ev.key.toLowerCase();
+  const step = ev.shiftKey ? 42 : 20;
+  const moves = { arrowleft: [-step, 0], a: [-step, 0], arrowright: [step, 0], d: [step, 0], arrowup: [0, -step], w: [0, -step], arrowdown: [0, step], s: [0, step] };
+  if (moves[k]) {
+    ev.preventDefault();
+    game.ring.show = true;
+    game.ring.x = Math.min(548, Math.max(12, game.ring.x + moves[k][0]));
+    game.ring.y = Math.min(548, Math.max(12, game.ring.y + moves[k][1]));
+  } else if (k === 'enter' || k === ' ') {
+    ev.preventDefault();
+    if (!game.started) { game.started = true; startLevel(0, false); }
+    else if (game.finished) overlayHandlers.btn && overlayHandlers.btn();
+    else { game.ring.show = true; guess(game.ring.x, game.ring.y); }
+  } else if (k === 'h') useHint();
+  else if (k === 'r' && game.started) startLevel(game.level);
+  else if (k === 'm') $('muteBtn').textContent = sfx.toggleMute() ? '🔇' : '🔊';
+});
+
+/* ---------- boot / screenshot modes ---------- */
+function preFind(n) {
+  for (const d of game.active.slice(0, n)) {
+    game.found.add(d.id); game.streak++;
+    game.score += 100 + Math.min(game.streak - 1, 6) * 15;
+  }
+  game.bestStreak = game.streak;
+  syncHud();
+}
+game.started = true;
+if (shot === 'cover') {
+  startLevel(0, false); preFind(3); game.elapsedBefore = 38;
+  setMessage('✔ Three ringed on both pictures — 6 sneaky differences remain!');
+} else if (shot === 'play') {
+  game.stars = [3, 0, 0, 0]; startLevel(1, false); game.stars = [3, 0, 0, 0];
+  preFind(3); game.elapsedBefore = 54; syncHud();
+  setMessage('✔ Three found in the bookshop — 6 differences remain!');
+} else if (shot === 'hint') {
+  game.stars = [3, 2, 0, 0]; startLevel(2, false); game.stars = [3, 2, 0, 0];
+  preFind(2); game.elapsedBefore = 47;
+  const target = game.active[4];
+  game.hintId = target.id; game.hintUntil = Date.now() + 60000;
+  game.hintsLeft--; game.hintsUsed = 1; syncHud();
+  setMessage('💡 The pulsing lantern ring hides a difference…');
+} else if (shot === 'win') {
+  game.stars = [3, 3, 2, 0]; startLevel(3, false); game.stars = [3, 3, 2, 0];
+  preFind(game.active.length - 1); game.elapsedBefore = 96;
+  const last = game.active[game.active.length - 1];
+  game.found.add(last.id); game.streak++; game.bestStreak = game.streak; game.score += 115;
+  completeLevel();
+} else {
+  game.started = false;
+  startLevel(0, false);
+  game.started = false; game.running = false;
+  showStart();
+}
+requestAnimationFrame(frame);
+
+// Small handle for automated play-tests (state snapshot, no cheats applied).
+window.LanternTwinsDeluxe = {
+  snapshot: () => ({
+    level: game.level, scene: scene().name, started: game.started, finished: game.finished,
+    active: game.active.map((d) => ({ id: d.id, x: d.x, y: d.y, r: d.r })),
+    found: [...game.found], remaining: game.active.length - game.found.size,
+    score: game.score, hintsLeft: game.hintsLeft,
+  }),
+};
