@@ -12,3 +12,8 @@ lantern hint ring, keyboard ring play (arrows/WASD + Enter), difficulty
 levels, per-scene stars, a four-scene progress strip, a start card and a
 victory card, and WebAudio chimes. A cat appears in every scene. No assets,
 no libraries, no network.
+
+Deluxe is the default difficulty (9 differences) because it sits between a
+quick Classic warm-up and a Master hunt; the four-scene progress strip
+keeps the whole tour visible, so a player always knows how many scenes —
+and how many stars — are still ahead.
